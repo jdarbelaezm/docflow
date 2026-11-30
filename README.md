@@ -68,4 +68,94 @@ flowchart LR
 git clone https://github.com/jdarbelaezm/docflow.git
 cd docflow
 python -m venv .venv
-.venv\Scripts
+.venv\Scripts\activate        # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+copy .env.example .env        # macOS/Linux: cp .env.example .env
+```
+
+Then open `.env` and add one API key (or use Ollama).
+
+### Pick a provider
+
+| Provider | Cost | Setup |
+|---|---|---|
+| `gemini` | Free tier | Get a key at Google AI Studio → `GEMINI_API_KEY` |
+| `groq` | Free tier | Get a key at console.groq.com → `GROQ_API_KEY` |
+| `ollama` | Free, runs locally | Install Ollama, then `ollama pull llama3.1` |
+| `openai` | Pay per use | `OPENAI_API_KEY` |
+
+### CLI
+
+```bash
+# Extract all invoices in a folder
+python -m docflow process samples/invoices --schema invoice -v
+
+# Triage support emails/chats
+python -m docflow process samples/tickets --schema ticket
+
+# Export to CSV (opens in Excel / Google Sheets)
+python -m docflow export --schema invoice --out invoices.csv
+```
+
+### REST API
+
+```bash
+uvicorn docflow.api:app --reload
+```
+
+Interactive docs at `http://localhost:8000/docs`.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/schemas` | Lists available schemas and their JSON Schema |
+| `POST` | `/extract/text` | `{"schema_name": "ticket", "text": "..."}` |
+| `POST` | `/extract/file` | multipart upload: `schema_name` + `file` |
+
+## Adding a new document type
+
+Define a Pydantic model in `docflow/schemas.py` and register it:
+
+```python
+class Resume(BaseModel):
+    full_name: str
+    email: Optional[str] = None
+    skills: list[str] = []
+    years_experience: Optional[float] = None
+
+SCHEMAS["resume"] = Resume
+```
+
+That's it. The CLI and the API pick it up automatically.
+
+## Tests
+
+```bash
+pytest
+```
+
+The tests use a fake LLM, so they run offline and without API keys. They cover validation, the self-correction loop, file loading, storage and the API.
+
+## Project structure
+
+```
+docflow/
+├── schemas.py     # Pydantic models (Invoice, SupportTicket)
+├── llm.py         # OpenAI-compatible client for all providers
+├── extractor.py   # prompt → LLM → validate → retry loop
+├── loaders.py     # .txt / .eml / .pdf → text
+├── storage.py     # SQLite + CSV export
+├── cli.py         # command-line interface
+└── api.py         # FastAPI service
+```
+
+## Roadmap
+
+- [ ] Watch a folder / Gmail inbox and process new documents automatically
+- [ ] Confidence scores and a human-review queue for uncertain fields
+- [ ] Streamlit UI for uploading and reviewing results
+- [ ] Docker image + deployment
+- [ ] Accuracy benchmark comparing providers
+
+## License
+
+MIT
